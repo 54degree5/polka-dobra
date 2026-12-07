@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сборщик продуктовых наборов</title>
+<meta name="description" content="Планировщик продуктовых наборов для благотворительной раздачи: FEFO по срокам годности, нормы питания на семью, чек-листы сборки и список докупки.">
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1d2420;--mut:#5f6b64;--line:#e2e6e0;--acc:#1f8a4c;--acc2:#e8f5ec;--warn:#c76a00;--warn2:#fff3e0;--bad:#c0392b;--bad2:#fdecea;--chip:#eef1ec}
+@media (prefers-color-scheme:dark){:root{--bg:#141816;--card:#1c211e;--ink:#e8ede9;--mut:#9aa69f;--line:#2c3430;--acc:#4cc27e;--acc2:#1d3326;--warn:#f0a44a;--warn2:#3a2a14;--bad:#ef7a6c;--bad2:#3a1d1a;--chip:#252b27}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 16px 8px;max-width:1200px;margin:0 auto}
+h1{margin:0;font-size:24px}
+header p{margin:4px 0 0;color:var(--mut)}
+nav{display:flex;gap:6px;flex-wrap:wrap;max-width:1200px;margin:12px auto 0;padding:0 16px}
+nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer;font:inherit}
+nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+main{max-width:1200px;margin:0 auto;padding:16px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 12px}
+h3{font-size:16px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+td input,td select{width:100%;min-width:60px}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+.scroll{overflow-x:auto}
+.btn{border:0;background:var(--acc);color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit;font-weight:600}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.btn.sm{padding:4px 10px;font-weight:500}
+.x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi b{display:block;font-size:26px}
+.kpi span{color:var(--mut);font-size:13px}
+.kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.kit{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;break-inside:avoid}
+.kit h3{display:flex;justify-content:space-between;gap:8px}
+.bar{height:8px;background:var(--chip);border-radius:4px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+.bar i.lo{background:var(--warn)}
+.chip{display:inline-block;background:var(--chip);border-radius:999px;padding:1px 8px;font-size:12px;margin:2px 2px 0 0}
+.chip.warn{background:var(--warn2);color:var(--warn)}
+.chip.bad{background:var(--bad2);color:var(--bad)}
+.chip.ok{background:var(--acc2);color:var(--acc)}
+.mut{color:var(--mut)}
+.small{font-size:13px}
+ul.check{list-style:none;padding:0;margin:8px 0}
+ul.check li{display:flex;gap:8px;align-items:flex-start;padding:3px 0;border-bottom:1px dashed var(--line)}
+ul.check li.done span{text-decoration:line-through;color:var(--mut)}
+.note{background:var(--warn2);border-left:4px solid var(--warn);padding:10px 12px;border-radius:6px;margin:8px 0}
+.okbox{background:var(--acc2);border-left:4px solid var(--acc);padding:10px 12px;border-radius:6px;margin:8px 0}
+.timeline{display:flex;gap:3px;align-items:flex-end;height:120px;margin-top:8px}
+.timeline div{flex:1;background:var(--acc);border-radius:3px 3px 0 0;position:relative;min-width:6px}
+.timeline div.risk{background:var(--bad)}.timeline div.soon{background:var(--warn)}
+.tl-lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+footer{max-width:1200px;margin:0 auto;padding:8px 16px 32px;color:var(--mut);font-size:13px}
+@media print{nav,header p,.noprint,footer{display:none!important}section{display:none!important}#tab-kits{display:block!important}.kit{border:1px solid #999;page-break-inside:avoid}body{background:#fff;color:#000}}
+</style>
+</head>
+<body>
+<header>
+<h1>🧺 Сборщик продуктовых наборов</h1>
+<p>Из того, что есть на складе, собирает справедливые наборы для семей: сначала раздаёт то, что скоро испортится, покрывает нормы питания и подсказывает, что докупить.</p>
+</header>
+<nav id="nav">
+<button data-t="stock" class="on">1. Склад</button>
+<button data-t="fam">2. Получатели</button>
+<button data-t="plan">3. Параметры</button>
+<button data-t="kits">4. Наборы и чек-листы</button>
+<button data-t="dash">5. Сводка</button>
+</nav>
+<main>
+
+<section id="tab-stock" class="on">
+<div class="card">
+<div class="row" style="justify-content:space-between"><h2>Склад: что пришло от магазинов и жертвователей</h2>
+<div class="row noprint">
+<button class="btn sm" id="addItem">+ Позиция</button>
+<button class="btn ghost sm" id="csvOut">Экспорт CSV</button>
+<label class="btn ghost sm">Импорт CSV<input type="file" id="csvIn" accept=".csv,text/csv" hidden></label>
+<button class="btn ghost sm" id="demo">Демо-данные</button>
+</div></div>
+<p class="mut small">Одна строка = одна партия. Калорийность и белок указываются на одну упаковку (по этикетке). CSV: <code>name;cat;qty;kg;kcal;protein;expiry</code>.</p>
+<div class="scroll"><table id="stockT"><thead><tr><th>Продукт</th><th>Категория</th><th>Кол-во, уп.</th><th>Вес уп., кг</th><th>Ккал / уп.</th><th>Белок, г / уп.</th><th>Годен до</th><th>Статус</th><th></th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section id="tab-fam">
+<div class="card">
+<div class="row" style="justify-content:space-between"><h2>Получатели</h2><button class="btn sm noprint" id="addFam">+ Семья</button></div>
+<p class="mut small">Персональные данные не нужны: достаточно номера заявки или условного кода. Всё хранится только в этом браузере.</p>
+<div class="scroll"><table id="famT"><thead><tr><th>Код заявки</th><th>Взрослые</th><th>Дети до 14</th><th>Пожилые 65+</th><th>Без глютена</th><th>Диабет</th><th>Приоритет</th><th></th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section id="tab-plan">
+<div class="card">
+<h2>Параметры раздачи</h2>
+<div class="grid">
+<label>Дата раздачи<br><input type="date" id="pDate"></label>
+<label>На сколько дней набор<br><input type="number" id="pDays" min="1" max="30"></label>
+<label>Доля рациона, %<br><input type="number" id="pShare" min="10" max="100"></label>
+<label>Мин. запас срока после раздачи, дней<br><input type="number" id="pMinShelf" min="0" max="30"></label>
+<label>Макс. вес набора, кг<br><input type="number" id="pMaxKg" min="2" max="40" step="0.5"></label>
+<label>Цена пачки гречки для докупки, ₽<br><input type="number" id="pPrice" min="1"></label>
+</div>
+<p class="mut small">Нормы (ккал/день): взрослый 2200, ребёнок 1700, пожилой 1900; белок 60 / 40 / 55 г. Набор покрывает выбранную долю рациона — обычно продуктовая помощь дополняет, а не заменяет питание.</p>
+<button class="btn" id="run">Собрать наборы →</button>
+</div>
+</section>
+
+<section id="tab-kits">
+<div class="row noprint" style="justify-content:space-between;margin-bottom:12px">
+<div id="kitsHead" class="mut"></div>
+<div class="row"><button class="btn ghost sm" id="kitsCsv">Экспорт наборов CSV</button><button class="btn sm" onclick="print()">🖨 Печать чек-листов</button></div>
+</div>
+<div id="kitsWrap"><div class="card mut">Нажмите «Собрать наборы» на вкладке «Параметры».</div></div>
+</section>
+
+<section id="tab-dash">
+<div id="dashWrap"><div class="card mut">Сводка появится после сборки наборов.</div></div>
+</section>
+
+</main>
+<footer>Работает без сервера и интернета, данные не покидают браузер. Открытый код — можно встроить в процессы фонда и партнёров.</footer>
+
+<script>
+const CATS={grain:'Крупы и макароны',protein:'Белок: консервы, бобовые',dairy:'Молочное длит. хранения',oil:'Масло',veg:'Овощи и фрукты',tea:'Чай, сахар, сладкое',baby:'Детское питание',bread:'Хлеб и выпечка',other:'Другое'};
+const CORE=['grain','protein','oil','dairy','veg','tea'];
+const NORM={adult:{k:2200,p:60},child:{k:1700,p:40},senior:{k:1900,p:55}};
+const GLUTEN=/макарон|хлеб|батон|печень|овсян|манн|пшен.*мук|мука|лапш|вермишел|пряник|сушк|булоч/i;
+const SUGAR=/сахар|печень|конфет|пряник|вафл|сгущ|варень|шоколад|сок/i;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addDays=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return iso(d)};
+const daysBetween=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+const fmt=n=>Math.round(n).toLocaleString('ru-RU');
+
+function demo(){
+  const t=iso(new Date());
+  const D=n=>addDays(t,n);
+  return {
+    stock:[
+      {name:'Гречка 900 г',cat:'grain',qty:14,kg:.9,kcal:2800,protein:113,exp:D(240)},
+      {name:'Рис 800 г',cat:'grain',qty:10,kg:.8,kcal:2780,protein:56,exp:D(300)},
+      {name:'Макароны 450 г',cat:'grain',qty:16,kg:.45,kcal:1580,protein:50,exp:D(19)},
+      {name:'Овсяные хлопья 500 г',cat:'grain',qty:6,kg:.5,kcal:1760,protein:60,exp:D(45)},
+      {name:'Тушёнка говяжья 325 г',cat:'protein',qty:12,kg:.33,kcal:715,protein:49,exp:D(500)},
+      {name:'Сардина в масле 240 г',cat:'protein',qty:9,kg:.24,kcal:530,protein:46,exp:D(8)},
+      {name:'Фасоль красная 400 г',cat:'protein',qty:8,kg:.4,kcal:400,protein:27,exp:D(380)},
+      {name:'Чечевица 450 г',cat:'protein',qty:5,kg:.45,kcal:1580,protein:108,exp:D(200)},
+      {name:'Молоко ультрапаст. 1 л',cat:'dairy',qty:18,kg:1.03,kcal:520,protein:30,exp:D(6)},
+      {name:'Молоко сгущённое 380 г',cat:'dairy',qty:6,kg:.38,kcal:1210,protein:27,exp:D(150)},
+      {name:'Сыр плавленый 200 г',cat:'dairy',qty:7,kg:.2,kcal:520,protein:32,exp:D(2)},
+      {name:'Масло подсолнечное 1 л',cat:'oil',qty:9,kg:.92,kcal:8990,protein:0,exp:D(270)},
+      {name:'Картофель 2,5 кг',cat:'veg',qty:8,kg:2.5,kcal:1925,protein:50,exp:D(12)},
+      {name:'Морковь 1 кг',cat:'veg',qty:7,kg:1,kcal:350,protein:13,exp:D(9)},
+      {name:'Яблоки 1 кг',cat:'veg',qty:6,kg:1,kcal:470,protein:4,exp:D(5)},
+      {name:'Бананы 1 кг',cat:'veg',qty:4,kg:1,kcal:950,protein:15,exp:D(1)},
+      {name:'Чай чёрный 100 пак.',cat:'tea',qty:9,kg:.2,kcal:0,protein:0,exp:D(600)},
+      {name:'Сахар 1 кг',cat:'tea',qty:8,kg:1,kcal:3990,protein:0,exp:D(700)},
+      {name:'Печенье 300 г',cat:'tea',qty:10,kg:.3,kcal:1350,protein:20,exp:D(25)},
+      {name:'Пюре детское фруктовое 90 г',cat:'baby',qty:24,kg:.09,kcal:45,protein:0,exp:D(30)},
+      {name:'Каша детская 200 г',cat:'baby',qty:6,kg:.2,kcal:800,protein:22,exp:D(180)},
+      {name:'Хлеб нарезной',cat:'bread',qty:10,kg:.4,kcal:1050,protein:30,exp:D(3)}
+    ],
+    fam:[
+      {code:'З-101',adult:2,child:3,senior:0,gf:false,db:false,pr:2},
+      {code:'З-102',adult:1,child:0,senior:1,gf:false,db:true,pr:3},
+      {code:'З-103',adult:0,child:0,senior:1,gf:false,db:false,pr:3},
+      {code:'З-104',adult:1,child:2,senior:0,gf:true,db:false,pr:2},
+      {code:'З-105',adult:2,child:0,senior:0,gf:false,db:false,pr:1},
+      {code:'З-106',adult:1,child:1,senior:2,gf:false,db:false,pr:2},
+      {code:'З-107',adult:0,child:0,senior:2,gf:false,db:true,pr:3},
+      {code:'З-108',adult:1,child:4,senior:0,gf:false,db:false,pr:3}
+    ],
+    p:{date:t,days:7,share:50,minShelf:3,maxKg:14,price:100}
+  };
+}
+
+let S;
+try{S=JSON.parse(localStorage.getItem('nabor'))}catch(e){}
+if(!S||!S.stock)S=demo();
+let RESULT=null;
+const save=()=>{try{localStorage.setItem('nabor',JSON.stringify(S))}catch(e){}};
+
+/* ---------- tabs ---------- */
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;show(b.dataset.t)};
+function show(t){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==='tab-'+t))}
+
+/* ---------- stock ---------- */
+function status(it){
+  const d=daysBetween(S.p.date,it.exp);
+  if(d<0)return '<span class="chip bad">просрочено</span>';
+  if(d<S.p.minShelf)return `<span class="chip bad">${d} дн. — отдать сегодня</span>`;
+  if(d<=10)return `<span class="chip warn">${d} дн. — в первую очередь</span>`;
+  return `<span class="chip ok">${d} дн.</span>`;
+}
+function renderStock(){
+  const opts=v=>Object.entries(CATS).map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('');
+  $('#stockT tbody').innerHTML=S.stock.map((it,i)=>`<tr data-i="${i}">
+  <td><input data-f="name" value="${esc(it.name)}" style="min-width:180px"></td>
+  <td><select data-f="cat">${opts(it.cat)}</select></td>
+  <td><input data-f="qty" type="number" min="0" value="${it.qty}"></td>
+  <td><input data-f="kg" type="number" min="0" step="0.01" value="${it.kg}"></td>
+  <td><input data-f="kcal" type="number" min="0" value="${it.kcal}"></td>
+  <td><input data-f="protein" type="number" min="0" value="${it.protein}"></td>
+  <td><input data-f="exp" type="date" value="${it.exp}"></td>
+  <td>${status(it)}</td><td><button class="x" title="Удалить">×</button></td></tr>`).join('');
+}
+function bindTable(sel,arr,render){
+  $(sel).addEventListener('change',e=>{const tr=e.target.closest('tr');if(!tr)return;const it=S[arr][+tr.dataset.i];const f=e.target.dataset.f;if(!f)return;
+    it[f]=e.target.type==='checkbox'?e.target.checked:e.target.type==='number'?+e.target.value:e.target.value;save();if(f==='exp')render()});
+  $(sel).addEventListener('click',e=>{if(!e.target.classList.contains('x'))return;S[arr].splice(+e.target.closest('tr').dataset.i,1);save();render()});
+}
+bindTable('#stockT','stock',renderStock);
+$('#addItem').onclick=()=>{S.stock.push({name:'',cat:'grain',qty:1,kg:1,kcal:0,protein:0,exp:addDays(S.p.date,30)});save();renderStock()};
+$('#demo').onclick=()=>{if(confirm('Заменить текущие данные демо-набором?')){S=demo();save();renderAll()}};
+$('#csvOut').onclick=()=>download('sklad.csv','name;cat;qty;kg;kcal;protein;expiry\n'+S.stock.map(i=>[i.name,i.cat,i.qty,i.kg,i.kcal,i.protein,i.exp].join(';')).join('\n'));
+$('#csvIn').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;const txt=await f.text();
+  const rows=txt.trim().split(/\r?\n/).map(r=>r.split(/[;,\t]/));
+  if(rows[0]&&/name|продукт/i.test(rows[0][0]))rows.shift();
+  const catBy=v=>CATS[v]?v:(Object.entries(CATS).find(([,l])=>l.toLowerCase().startsWith(String(v).toLowerCase().slice(0,4)))||['other'])[0];
+  const add=rows.filter(r=>r.length>=7).map(r=>({name:r[0],cat:catBy(r[1].trim()),qty:+r[2]||0,kg:+String(r[3]).replace(',','.')||0,kcal:+r[4]||0,protein:+r[5]||0,exp:r[6].trim()}));
+  if(add.length&&confirm(`Загрузить ${add.length} позиций? «ОК» — заменить склад, «Отмена» — ничего не менять.`)){S.stock=add;save();renderStock()}
+  e.target.value='';
+};
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+text],{type:'text/csv'}));a.download=name;a.click()}
+
+/* ---------- families ---------- */
+function renderFam(){
+  $('#famT tbody').innerHTML=S.fam.map((f,i)=>`<tr data-i="${i}">
+  <td><input data-f="code" value="${esc(f.code)}"></td>
+  <td><input data-f="adult" type="number" min="0" value="${f.adult}"></td>
+  <td><input data-f="child" type="number" min="0" value="${f.child}"></td>
+  <td><input data-f="senior" type="number" min="0" value="${f.senior}"></td>
+  <td><input data-f="gf" type="checkbox" ${f.gf?'checked':''} style="width:auto"></td>
+  <td><input data-f="db" type="checkbox" ${f.db?'checked':''} style="width:auto"></td>
+  <td><select data-f="pr">${[[3,'высокий'],[2,'средний'],[1,'обычный']].map(([v,l])=>`<option value="${v}"${+f.pr===v?' selected':''}>${l}</option>`).join('')}</select></td>
+  <td><button class="x">×</button></td></tr>`).join('');
+}
+bindTable('#famT','fam',renderFam);
+$('#famT').addEventListener('change',e=>{if(e.target.dataset.f==='pr'){const f=S.fam[+e.target.closest('tr').dataset.i];f.pr=+e.target.value;save()}});
+$('#addFam').onclick=()=>{S.fam.push({code:'З-'+(100+S.fam.length+1),adult:1,child:0,senior:0,gf:false,db:false,pr:1});save();renderFam()};
+
+/* ---------- params ---------- */
+const P={pDate:'date',pDays:'days',pShare:'share',pMinShelf:'minShelf',pMaxKg:'maxKg',pPrice:'price'};
+function renderParams(){for(const[id,k]of Object.entries(P))$('#'+id).value=S.p[k]}
+for(const[id,k]of Object.entries(P))$('#'+id).onchange=e=>{S.p[k]=e.target.type==='date'?e.target.value:+e.target.value;save();renderStock()};
+
+/* ---------- planner ---------- */
+function plan(){
+  const p=S.p;
+  const units=[];   // individual packages
+  const urgent=[],expired=[];
+  S.stock.forEach((it,si)=>{
+    const d=daysBetween(p.date,it.exp);
+    for(let q=0;q<it.qty;q++){
+      const u={si,...it,left:d};
+      if(d<0)expired.push(u);else if(d<p.minShelf)urgent.push(u);else units.push(u);
+    }
+  });
+  units.sort((a,b)=>a.left-b.left);  // FEFO: first expired, first out
+  const fams=S.fam.map((f,fi)=>{
+    const kNeed=(f.adult*NORM.adult.k+f.child*NORM.child.k+f.senior*NORM.senior.k)*p.days*p.share/100;
+    const pNeed=(f.adult*NORM.adult.p+f.child*NORM.child.p+f.senior*NORM.senior.p)*p.days*p.share/100;
+    return {f,fi,kNeed,pNeed,k:0,pr:0,kg:0,items:[],cats:{},people:f.adult+f.child+f.senior};
+  }).filter(x=>x.people>0);
+  const ok=(fam,u)=>!(fam.f.gf&&GLUTEN.test(u.name))&&!(fam.f.db&&SUGAR.test(u.name))&&!(u.cat==='baby'&&!fam.f.child)&&fam.kg+u.kg<=p.maxKg;
+  const take=(fam,u)=>{units.splice(units.indexOf(u),1);fam.items.push(u);fam.k+=u.kcal;fam.pr+=u.protein;fam.kg+=u.kg;fam.cats[u.cat]=(fam.cats[u.cat]||0)+1};
+  const gap=x=>Math.max(0,1-x.k/x.kNeed)+Math.max(0,1-x.pr/Math.max(1,x.pNeed))*.5;
+  const order=()=>fams.slice().sort((a,b)=>(b.f.pr-a.f.pr)||(gap(b)-gap(a)));
+  // Pass 1: every family gets each core category (+ baby food if kids), earliest-expiring first
+  for(const cat of [...CORE,'baby']){
+    for(const fam of order()){
+      if(cat==='baby'&&!fam.f.child)continue;
+      const u=units.find(u=>u.cat===cat&&ok(fam,u));
+      if(u)take(fam,u);
+    }
+  }
+  // Pass 2: round-robin fill to calorie/protein targets; prefer soon-expiring and under-represented categories
+  let moved=true;
+  while(moved){
+    moved=false;
+    for(const fam of order()){
+      if(fam.k>=fam.kNeed&&fam.pr>=fam.pNeed)continue;
+      const needP=fam.pr/Math.max(1,fam.pNeed)<fam.k/fam.kNeed;
+      let best=null,bs=-1e9;
+      for(let i=0;i<units.length&&i<400;i++){
+        const u=units[i];if(!ok(fam,u)||u.kcal+u.protein===0)continue;
+        if(fam.k+u.kcal>fam.kNeed*1.25&&u.kcal>300&&!(needP&&u.protein/u.kcal>.05))continue;    // avoid overfilling one family
+        if(needP&&u.protein<5)continue;
+        const babyOk=u.cat!=='baby'||(fam.cats.baby||0)<fam.f.child*2;
+        if(!babyOk)continue;
+        const s=-u.left*0.15-(fam.cats[u.cat]||0)*3+(needP?u.protein/8:u.kcal/600);
+        if(s>bs){bs=s;best=u}
+      }
+      if(best){take(fam,best);moved=true}
+    }
+  }
+  // Pass 3: rescue — leftover units that would expire before the next distribution go to whoever has weight room
+  const rescued=[];
+  for(const u of units.slice()){
+    if(u.left>14)continue;
+    const fam=fams.filter(f=>ok(f,u)&&(u.cat!=='baby'||f.f.child)).sort((a,b)=>a.k/a.kNeed-b.k/b.kNeed)[0];
+    if(fam){take(fam,u);rescued.push(u)}
+  }
+  const buckKcal=2800,buckP=113;
+  fams.forEach(x=>{
+    const missK=Math.max(0,x.kNeed-x.k),missP=Math.max(0,x.pNeed-x.pr);
+    const short=Math.ceil(Math.max(missK/buckKcal,missP/buckP)-0.05);
+    // if the kit hit the weight limit while stock is still on the shelf, it's a logistics issue, not a purchase
+    x.capped=short>0&&x.kg>p.maxKg-1.5&&units.some(u=>ok({...x,kg:0},u));
+    x.buy=x.capped?0:short;
+    x.missingCats=CORE.filter(c=>!x.cats[c]);
+  });
+  return {fams:fams.sort((a,b)=>a.fi-b.fi),left:units,urgent,expired,rescued};
+}
+
+function group(items){const m=new Map();items.forEach(u=>{const k=u.name;const g=m.get(k)||{u,n:0,minLeft:u.left};g.n++;g.minLeft=Math.min(g.minLeft,u.left);m.set(k,g)});return [...m.values()].sort((a,b)=>CORE.indexOf(a.u.cat)-CORE.indexOf(b.u.cat))}
+
+function renderKits(){
+  if(!RESULT)return;
+  const R=RESULT,p=S.p;
+  $('#kitsHead').textContent=`${R.fams.length} наборов на ${p.days} дн. · раздача ${new Date(p.date+'T00:00').toLocaleDateString('ru-RU')} · доля рациона ${p.share}%`;
+  const checks=JSON.parse(sessionStorageGet()||'{}');
+  $('#kitsWrap').innerHTML='<div class="kits">'+R.fams.map(x=>{
+    const pc=Math.min(100,x.k/x.kNeed*100),pp=Math.min(100,x.pr/Math.max(1,x.pNeed)*100);
+    const ppl=[x.f.adult&&`взр. ${x.f.adult}`,x.f.child&&`дети ${x.f.child}`,x.f.senior&&`65+ ${x.f.senior}`].filter(Boolean).join(', ');
+    return `<div class="kit"><h3><span>Набор ${esc(x.f.code)}</span><span class="mut small">${x.kg.toFixed(1)} кг</span></h3>
+    <div class="small mut">${ppl}${x.f.gf?' · <span class="chip">без глютена</span>':''}${x.f.db?' · <span class="chip">диабет</span>':''}</div>
+    <div class="small">Калории: ${fmt(x.k)} / ${fmt(x.kNeed)} ккал</div><div class="bar"><i class="${pc<80?'lo':''}" style="width:${pc}%"></i></div>
+    <div class="small">Белок: ${fmt(x.pr)} / ${fmt(x.pNeed)} г</div><div class="bar"><i class="${pp<80?'lo':''}" style="width:${pp}%"></i></div>
+    <ul class="check">${group(x.items).map(g=>{const id=x.f.code+'|'+g.u.name;return `<li class="${checks[id]?'done':''}"><input type="checkbox" data-id="${esc(id)}" ${checks[id]?'checked':''}><span>${esc(g.u.name)} × <b>${g.n}</b> ${g.minLeft<=10?`<span class="chip warn">${g.minLeft} дн.</span>`:''}</span></li>`}).join('')}</ul>
+    ${x.missingCats.length?`<div class="small"><span class="chip bad">нет на складе</span> ${x.missingCats.map(c=>CATS[c]).join(', ')}</div>`:''}
+    ${x.capped?`<div class="note small">Набор упёрся в лимит ${p.maxKg} кг, а продукты на складе ещё есть — выдайте второй пакет или увеличьте лимит.</div>`:x.buy?`<div class="note small">Докупить: <b>${x.buy}</b> пач. гречки (≈ ${fmt(x.buy*p.price)} ₽), чтобы закрыть норму.</div>`:'<div class="okbox small">Норма покрыта ✓</div>'}
+    </div>`}).join('')+'</div>';
+}
+function sessionStorageGet(){try{return localStorage.getItem('nabor-checks')}catch(e){return null}}
+$('#kitsWrap').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;let c={};try{c=JSON.parse(localStorage.getItem('nabor-checks')||'{}')}catch(_){}c[id]=e.target.checked;try{localStorage.setItem('nabor-checks',JSON.stringify(c))}catch(_){}e.target.closest('li').classList.toggle('done',e.target.checked)});
+$('#kitsCsv').onclick=()=>{if(!RESULT)return;download('nabory.csv','kit;product;qty;days_left\n'+RESULT.fams.flatMap(x=>group(x.items).map(g=>[x.f.code,g.u.name,g.n,g.minLeft].join(';'))).join('\n'))};
+
+function renderDash(){
+  if(!RESULT)return;
+  const R=RESULT,p=S.p;
+  const all=R.fams.flatMap(x=>x.items);
+  const kgOut=all.reduce((s,u)=>s+u.kg,0);
+  const soonOut=all.filter(u=>u.left<=10);
+  const soonKg=soonOut.reduce((s,u)=>s+u.kg,0);
+  const covered=R.fams.filter(x=>!x.buy&&!x.capped).length;
+  const people=R.fams.reduce((s,x)=>s+x.people,0);
+  const buy=R.fams.reduce((s,x)=>s+x.buy,0);
+  const leftSoon=R.left.filter(u=>u.left<=14);
+  const urgentKg=R.urgent.reduce((s,u)=>s+u.kg,0);
+  // expiry timeline (next 30 days) of everything in stock
+  const bins=Array.from({length:31},()=>0);
+  S.stock.forEach(it=>{const d=daysBetween(p.date,it.exp);if(d>=0&&d<=30)bins[d]+=it.qty*it.kg});
+  const mx=Math.max(1,...bins);
+  const lgroup=g=>group(g).map(g=>`<span class="chip">${esc(g.u.name)} × ${g.n}</span>`).join(' ')||'<span class="mut">—</span>';
+  $('#dashWrap').innerHTML=`
+  <div class="grid" style="margin-bottom:16px">
+   <div class="kpi"><b>${R.fams.length}</b><span>наборов на ${people} чел.</span></div>
+   <div class="kpi"><b>${covered} / ${R.fams.length}</b><span>наборов с полной нормой</span></div>
+   <div class="kpi"><b>${kgOut.toFixed(0)} кг</b><span>продуктов уходит семьям</span></div>
+   <div class="kpi"><b>${soonKg.toFixed(0)} кг</b><span>спасено от списания (срок ≤ 10 дн.)</span></div>
+   <div class="kpi"><b>${buy}</b><span>пачек гречки докупить ≈ ${fmt(buy*p.price)} ₽</span></div>
+  </div>
+  <div class="card"><h3>Когда истекают сроки на складе (30 дней, кг)</h3>
+   <div class="timeline">${bins.map((v,i)=>`<div class="${i<p.minShelf?'risk':i<=10?'soon':''}" style="height:${v/mx*100}%" title="+${i} дн.: ${v.toFixed(1)} кг"></div>`).join('')}</div>
+   <div class="tl-lbl"><span>сегодня</span><span>+10</span><span>+20</span><span>+30 дн.</span></div>
+  </div>
+  ${R.urgent.length?`<div class="card"><h3>⚠️ Отдать сегодня — срок меньше ${p.minShelf} дн. (${urgentKg.toFixed(1)} кг)</h3><p class="mut small">В наборы не кладём: семья может не успеть съесть. Передать в социальную столовую, приют или раздать на месте.</p>${lgroup(R.urgent)}</div>`:''}
+  ${R.expired.length?`<div class="card"><h3>❌ Просрочено — списать</h3>${lgroup(R.expired)}</div>`:''}
+  <div class="card"><h3>Остаток на складе после сборки</h3>${lgroup(R.left)}${leftSoon.length?`<div class="note small">Из остатка ${leftSoon.length} уп. истекают в ближайшие 14 дней — запланируйте следующую раздачу или передайте партнёрам.</div>`:''}</div>
+  <div class="card"><h3>Список закупки, чтобы все наборы были полными</h3>${buy?`<p>Гречка 900 г — <b>${buy}</b> пач. ≈ <b>${fmt(buy*p.price)} ₽</b> (самый дешёвый способ закрыть калории и белок).</p>`:'<p class="okbox">Склада хватает на все наборы.</p>'}
+  ${[...new Set(R.fams.flatMap(x=>x.missingCats))].map(c=>`<span class="chip bad">${CATS[c]}</span>`).join(' ')}</div>`;
+}
+
+$('#run').onclick=()=>{RESULT=plan();renderKits();renderDash();show('kits')};
+function renderAll(){renderStock();renderFam();renderParams()}
+renderAll();
+if(location.hash==='#run'){RESULT=plan();renderKits();renderDash();show('kits')}
+else if(location.hash==='#dash'){RESULT=plan();renderKits();renderDash();show('dash')}
+</script>
+</body>
+</html>

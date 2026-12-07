@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Полка добра</title>
+<meta name="description" content="Ценники добра на обычных полках магазина: покупатель видит, что сейчас нужно семьям района, и собирает настоящие продуктовые наборы.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#fbf8f3;--card:#fff;--ink:#22201c;--mut:#6d675e;--line:#ebe4d8;--or:#f26b1d;--or2:#fff0e6;--gr:#1f9d55;--gr2:#e6f6ec}
+@media (prefers-color-scheme:dark){:root{--bg:#171513;--card:#211e1b;--ink:#f1ece4;--mut:#a69e92;--line:#35302a;--or:#ff8a45;--or2:#3a2516;--gr:#4cc77f;--gr2:#173323}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--or)}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:22px;text-decoration:none;color:var(--ink)}
+nav a{margin-left:12px;text-decoration:none;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}
+.btn{display:inline-block;border:0;background:var(--or);color:#fff;padding:12px 20px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.btn.gr{background:var(--gr)}.btn.ghost{background:transparent;color:var(--or);border:2px solid var(--or)}
+.btn:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gr);transition:width .6s}
+.mut{color:var(--mut)}.small{font-size:14px}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--or2);color:var(--or);font-size:13px;font-weight:600;margin:2px}
+.chip.ok{background:var(--gr2);color:var(--gr)}
+h1{font-size:30px;line-height:1.15;margin:10px 0}h2{margin:0 0 10px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:80px}
+/* price tags */
+.tags{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.tag{border:2px dashed var(--or);border-radius:10px;padding:10px;display:flex;gap:10px;background:#fff;color:#222;break-inside:avoid}
+.tag .q{width:96px;height:96px;flex:none}.tag b{font-size:15px}.tag .h{color:#f26b1d;font-weight:800;font-size:13px}
+/* shopper */
+.phone{max-width:430px;margin:0 auto}
+.big{font-size:56px;text-align:center}
+.kit{border-left:5px solid var(--or);padding:8px 12px;margin:8px 0;background:var(--or2);border-radius:8px}
+/* box screen */
+.box{min-height:100vh;background:#1a120c;color:#fff7ef;padding:28px}
+.box h1{font-size:44px}.box .kpi{font-size:64px;font-weight:900;color:#ffb27a}
+.box .bar{height:22px;background:#3b2a1d}.box .card{background:#24180f;border-color:#3b2a1d;color:#fff7ef}
+.box .chip{background:#3b2a1d;color:#ffb27a}
+.boom{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(31,157,85,.95);color:#fff;font-size:44px;font-weight:900;text-align:center;z-index:9;padding:20px}
+.boom.on{display:flex;animation:pop .4s}
+@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gr);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;display:none;z-index:9}
+@media print{.noprint{display:none!important}body{background:#fff}.wrap{padding:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="boom" id="boom"></div>
+<div class="toast" id="toast"></div>
+<script>
+/* ===== data ===== */
+const STORE='Магазин у дома · ул. Садовая, 12';
+const P={
+ oil:{n:'Масло подсолнечное 1 л',e:'🫗',price:140,kcal:8990},
+ meat:{n:'Тушёнка говяжья 325 г',e:'🥫',price:190,kcal:715},
+ buck:{n:'Гречка 900 г',e:'🌾',price:100,kcal:2800},
+ milk:{n:'Молоко ультрапаст. 1 л',e:'🥛',price:85,kcal:520},
+ fish:{n:'Сардина в масле 240 г',e:'🐟',price:120,kcal:530},
+ tea:{n:'Чай чёрный 100 пак.',e:'🍵',price:110,kcal:0},
+ sugar:{n:'Сахар 1 кг',e:'🧂',price:80,kcal:3990},
+ puree:{n:'Пюре детское 90 г',e:'🍎',price:50,kcal:45,kid:1},
+ kasha:{n:'Каша детская 200 г',e:'🥣',price:160,kcal:800,kid:1},
+ cocoa:{n:'Какао детское 250 г',e:'🍫',price:150,kcal:950,kid:1}
+};
+const KITS0=[
+ {no:47,who:'Бабушка, 78 лет, живёт одна',miss:{oil:1,meat:2,tea:1}},
+ {no:48,who:'Мама и трое детей',miss:{buck:2,milk:3,puree:4,cocoa:1}},
+ {no:49,who:'Пожилая пара',miss:{fish:2,sugar:1,oil:1}},
+ {no:50,who:'Папа с сыном 6 лет',miss:{meat:2,kasha:1,buck:1}},
+ {no:51,who:'Студентка с малышом',miss:{milk:2,puree:4,kasha:1,oil:1}}
+];
+const LEADERS=[['ул. Мира, 3',4],['пр. Ленина, 40',2],['ул. Лесная, 7',1]];
+function fresh(){return{kits:KITS0.map(k=>({...k,got:{},done:0})),log:[]}}
+let S;try{S=JSON.parse(localStorage.getItem('polka'))}catch(e){}if(!S||!S.kits)S=fresh();
+let MY=[];try{MY=JSON.parse(localStorage.getItem('polka-my'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('polka',JSON.stringify(S));localStorage.setItem('polka-my',JSON.stringify(MY))}catch(e){}};
+const left=(k,id)=>Math.max(0,(k.miss[id]||0)-(k.got[id]||0));
+const needOf=id=>S.kits.reduce((s,k)=>s+left(k,id),0);
+const totalOf=id=>S.kits.reduce((s,k)=>s+(k.miss[id]||0),0);
+const kitLeft=k=>Object.keys(k.miss).reduce((s,id)=>s+left(k,id),0);
+const kitTotal=k=>Object.values(k.miss).reduce((s,v)=>s+v,0);
+const meals=()=>Math.round(S.log.reduce((s,l)=>s+P[l.id].kcal,0)/600);
+const url=h=>location.origin+location.pathname+h;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* donation: goes to the kit closest to completion that needs this item */
+function give(id,who){
+  const cand=S.kits.filter(k=>!k.done&&left(k,id)>0).sort((a,b)=>kitLeft(a)-kitLeft(b));
+  const k=cand[0];if(!k)return null;
+  k.got[id]=(k.got[id]||0)+1;S.log.push({id,kit:k.no,t:Date.now()});
+  let completed=false;if(kitLeft(k)===0){k.done=Date.now();completed=true}
+  if(who==='me'&&!MY.includes(k.no))MY.push(k.no);
+  save();return{k,completed};
+}
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2500)}
+function boom(t){const b=document.getElementById('boom');b.innerHTML=t;b.classList.add('on');setTimeout(()=>b.classList.remove('on'),2600)}
+
+/* ===== views ===== */
+const header=()=>`<div class="top noprint"><a class="logo" href="#/">🧡 Полка добра</a><nav><a href="#/tags">Ценники</a><a href="#/box">Экран у короба</a><a href="#/fund">Фонд</a><a href="planner.html">Сборщик наборов</a></nav></div>`;
+
+function home(){
+  const ids=Object.keys(P).filter(id=>needOf(id)>0).sort((a,b)=>needOf(b)-needOf(a));
+  return `<div class="wrap">${header()}
+  <h1>Обычная полка магазина становится списком нужного для семей района</h1>
+  <p class="mut">Фонд видит, чего не хватает в наборах. На полке рядом с обычным ценником появляется <b>ценник добра</b> с QR. Покупатель сканирует, видит, для кого этот товар, покупает и кладёт в короб у кассы. Когда набор собран, все, кто помог, узнают, что он уехал к семье.</p>
+  <div class="grid">
+   <div class="card"><b>1. Фонд</b><br><span class="mut small">загружает дефицит наборов из «Сборщика»</span><br><br><a class="btn ghost" href="#/fund">Открыть</a></div>
+   <div class="card"><b>2. Ценники добра</b><br><span class="mut small">печать на A4, QR на каждый нужный товар</span><br><br><a class="btn ghost" href="#/tags">Печать</a></div>
+   <div class="card"><b>3. Покупатель</b><br><span class="mut small">сканирует QR на полке</span><br><br><a class="btn ghost" href="#/s/${ids[0]||'oil'}">Как это выглядит</a></div>
+   <div class="card"><b>4. Экран у короба</b><br><span class="mut small">живой прогресс магазина</span><br><br><a class="btn ghost" href="#/box">Открыть</a></div>
+  </div>
+  <div class="card"><h2>Сейчас нужно · ${STORE}</h2>${ids.map(id=>`<a class="chip" href="#/s/${id}">${P[id].e} ${P[id].n}: ${needOf(id)}</a>`).join('')||'<span class="chip ok">Все наборы собраны 🎉</span>'}</div>
+  <p class="mut small">Демо: всё состояние хранится в браузере и синхронизируется между вкладками. Откройте «Экран у короба» в одной вкладке, а страницу покупателя в другой.</p></div>`;
+}
+
+function shopper(id){
+  const p=P[id];if(!p)return home();
+  const n=needOf(id),t=totalOf(id);
+  const kits=S.kits.filter(k=>!k.done&&left(k,id)>0).sort((a,b)=>kitLeft(a)-kitLeft(b));
+  const best=Object.keys(P).filter(x=>needOf(x)>0&&P[x].kcal).sort((a,b)=>P[b].kcal/P[b].price-P[a].kcal/P[a].price)[0];
+  const mine=S.kits.filter(k=>MY.includes(k.no));
+  return `<div class="wrap phone">${header()}
+  <div class="card"><div class="big">${p.e}</div><h2 style="text-align:center">${p.n}</h2>
+  ${n?`<p style="text-align:center"><b>Нужно ещё ${n} из ${t}</b> для семей района</p><div class="bar"><i style="width:${(t-n)/t*100}%"></i></div>
+  <p class="small mut">Ваш товар попадёт в набор, которому меньше всего осталось до готовности:</p>
+  ${kits.slice(0,2).map(k=>`<div class="kit"><b>Набор №${k.no}</b>: ${esc(k.who)}<br><span class="small">Осталось собрать: ${kitLeft(k)} из ${kitTotal(k)}</span></div>`).join('')}
+  ${p.kid?'<p class="chip">🧒 Детская полочка: подарок от ребёнка ребёнку</p>':''}
+  <p style="text-align:center"><button class="btn gr" style="width:100%;font-size:20px" onclick="take('${id}')">Беру! Положу в короб у кассы</button></p>`
+  :`<p style="text-align:center" class="chip ok">Этого товара уже хватает, спасибо! 💚</p>`}
+  ${best&&best!==id?`<p class="small">💡 <b>Больше пользы на 100 ₽:</b> <a href="#/s/${best}">${P[best].e} ${P[best].n}</a>, ≈ ${Math.round(P[best].kcal/P[best].price*100)} ккал на 100 ₽.</p>`:''}
+  </div>
+  ${mine.length?`<div class="card"><h2>Наборы, которые вы помогли собрать</h2>${mine.map(k=>`<div class="kit"><b>№${k.no}</b>: ${esc(k.who)}<br>${k.done?'<span class="chip ok">✅ Собран и уехал к семье</span>':`<span class="small">собрано ${kitTotal(k)-kitLeft(k)} из ${kitTotal(k)}</span>`}</div>`).join('')}</div>`:''}
+  <p class="mut small" style="text-align:center">Без регистрации и персональных данных. Магазин: ${STORE}</p></div>`;
+}
+window.take=id=>{const r=give(id,'me');if(!r)return;render();if(r.completed)boom(`🎉 Набор №${r.k.no} собран!<br><span style="font-size:22px">${esc(r.k.who)}: скоро получит его. Спасибо!</span>`);else toast('Спасибо! Положите товар в короб у кассы 🧡')};
+
+function tags(){
+  const ids=Object.keys(P).filter(id=>needOf(id)>0);
+  setTimeout(()=>ids.forEach(id=>{const el=document.getElementById('q-'+id);if(el&&window.QRCode)new QRCode(el,{text:url('#/s/'+id),width:96,height:96,correctLevel:QRCode.CorrectLevel.M})}),0);
+  return `<div class="wrap">${header()}<div class="top noprint"><h2>Ценники добра для печати</h2><button class="btn" onclick="print()">🖨 Печать</button></div>
+  <p class="mut small noprint">Вырежьте и поставьте рядом с обычным ценником товара. QR ведёт на страницу этого товара с актуальной потребностью.</p>
+  <div class="tags">${ids.map(id=>`<div class="tag"><div class="q" id="q-${id}"></div><div><div class="h">🧡 ПОЛКА ДОБРА</div><b>${P[id].e} ${P[id].n}</b><div style="font-size:13px">Сейчас нужен семьям вашего района. Купите и положите в короб у кассы.</div><div style="font-size:12px;color:#777">Сканируйте и узнайте, кому он поможет</div></div></div>`).join('')}</div></div>`;
+}
+
+function box(){
+  const done=S.kits.filter(k=>k.done).length;
+  const all=S.kits.reduce((s,k)=>s+kitTotal(k),0),got=all-S.kits.reduce((s,k)=>s+kitLeft(k),0);
+  const ids=Object.keys(P).filter(id=>needOf(id)>0).sort((a,b)=>needOf(b)-needOf(a));
+  const board=[[STORE.split('·')[1].trim()+' (мы)',done],...LEADERS].sort((a,b)=>b[1]-a[1]);
+  const last=S.log.slice(-5).reverse();
+  return `<div class="box"><div class="top"><a class="logo noprint" href="#/" style="color:#fff">🧡 Полка добра</a><span>${STORE}</span></div>
+  <h1>Сегодня мы собрали ${done} из ${S.kits.length} наборов</h1>
+  <div class="bar"><i style="width:${got/all*100}%"></i></div><p>${got} из ${all} товаров в коробе</p>
+  <div class="grid">
+   <div class="card"><div class="kpi">${meals()}</div>обедов уже в коробе (гречка-метр 🌾)</div>
+   <div class="card"><h2>Ещё нужно</h2>${ids.map(id=>`<span class="chip">${P[id].e} ${P[id].n.split(' ')[0]}: ${needOf(id)}</span>`).join('')||'Всё собрано! 🎉'}</div>
+   <div class="card"><h2>Наборы</h2>${S.kits.map(k=>`<div class="small">№${k.no} ${esc(k.who)}<div class="bar" style="height:8px"><i style="width:${(1-kitLeft(k)/kitTotal(k))*100}%"></i></div></div>`).join('')}</div>
+   <div class="card"><h2>Соседи</h2>${board.map((b,i)=>`<div>${['🥇','🥈','🥉','4.'][i]} ${esc(b[0])}: ${b[1]} наб.</div>`).join('')}
+   <h2 style="margin-top:14px">Только что</h2>${last.map(l=>`<div class="small">${P[l.id].e} ${P[l.id].n.split(' ')[0]} → набор №${l.kit}</div>`).join('')||'<span class="small">ждём первых покупателей</span>'}</div>
+  </div>
+  <p class="noprint"><button class="btn" onclick="sim()">▶ Демо: покупатели идут</button> <button class="btn ghost" onclick="resetAll()">Сбросить</button></p></div>`;
+}
+window.sim=()=>{let i=0;const t=setInterval(()=>{const ids=Object.keys(P).filter(id=>needOf(id)>0);if(!ids.length||i++>40){clearInterval(t);return}const r=give(ids[Math.floor(Math.random()*ids.length)]);render();if(r&&r.completed)boom(`🎉 Набор №${r.k.no} собран!<br><span style="font-size:22px">${esc(r.k.who)}</span>`)},700)};
+window.resetAll=()=>{S=fresh();MY=[];save();render()};
+
+function fund(){
+  return `<div class="wrap">${header()}<div class="card"><h2>Консоль фонда: дефицит наборов</h2>
+  <p class="mut small">Сколько каждого товара не хватает в каждом наборе. В реальной работе эти данные приходят из <a href="planner.html">«Сборщика продуктовых наборов»</a>: он собирает наборы со склада по нормам питания и выдаёт список «докупить».</p>
+  <div style="overflow-x:auto"><table><tr><th>Набор</th><th>Для кого</th>${Object.keys(P).map(id=>`<th title="${P[id].n}">${P[id].e}</th>`).join('')}<th>Готово</th></tr>
+  ${S.kits.map((k,ki)=>`<tr><td>№${k.no}</td><td class="small">${esc(k.who)}</td>${Object.keys(P).map(id=>`<td><input type="number" min="0" style="width:52px" value="${k.miss[id]||0}" onchange="setMiss(${ki},'${id}',this.value)"></td>`).join('')}<td>${k.done?'✅':`${kitTotal(k)-kitLeft(k)}/${kitTotal(k)}`}</td></tr>`).join('')}</table></div>
+  <p><button class="btn ghost" onclick="addKit()">+ Набор</button></p></div></div>`;
+}
+window.setMiss=(ki,id,v)=>{const k=S.kits[ki];v=Math.max(0,+v||0);if(v)k.miss[id]=v;else delete k.miss[id];k.done=kitLeft(k)===0&&kitTotal(k)>0?k.done||Date.now():0;save()};
+window.addKit=()=>{const who=prompt('Для кого набор (без имён), например «Мама и двое детей»');if(!who)return;S.kits.push({no:Math.max(...S.kits.map(k=>k.no))+1,who,miss:{buck:1},got:{},done:0});save();render()};
+
+function render(){
+  const h=location.hash||'#/';const app=document.getElementById('app');
+  if(h.startsWith('#/s/'))app.innerHTML=shopper(h.slice(4));
+  else if(h==='#/tags')app.innerHTML=tags();
+  else if(h==='#/box')app.innerHTML=box();
+  else if(h==='#/fund')app.innerHTML=fund();
+  else app.innerHTML=home();
+}
+addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+addEventListener('storage',e=>{if(e.key==='polka'){const prev=S.kits.filter(k=>k.done).length;try{S=JSON.parse(e.newValue)||fresh()}catch(_){S=fresh()}render();const now=S.kits.filter(k=>k.done);if(now.length>prev){const k=now.sort((a,b)=>b.done-a.done)[0];boom(`🎉 Набор №${k.no} собран!<br><span style="font-size:22px">${esc(k.who)}</span>`)}}});
+render();
+</script>
+</body>
+</html>
