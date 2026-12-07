@@ -136,7 +136,28 @@ function shopper(id){
   ${mine.length?`<div class="card"><h2>Наборы, которые вы помогли собрать</h2>${mine.map(k=>`<div class="kit"><b>№${k.no}</b>: ${esc(k.who)}<br>${k.done?'<span class="chip ok">✅ Собран и уехал к семье</span>':`<span class="small">собрано ${kitTotal(k)-kitLeft(k)} из ${kitTotal(k)}</span>`}</div>`).join('')}</div>`:''}
   <p class="mut small" style="text-align:center">Без регистрации и персональных данных. Магазин: ${STORE}</p></div>`;
 }
-window.take=id=>{const r=give(id,'me');if(!r)return;render();if(r.completed)boom(`🎉 Набор №${r.k.no} собран!<br><span style="font-size:22px">${esc(r.k.who)}: скоро получит его. Спасибо!</span>`);else toast('Спасибо! Положите товар в короб у кассы 🧡')};
+/* ===== live sync between devices: append-only event log on ntfy.sh (no own backend needed) ===== */
+const TOPIC='polka-dobra-'+(new URLSearchParams(location.search).get('store')||'sadovaya12-demo');
+const SEEN=new Set();let MYU=[];try{MYU=JSON.parse(localStorage.getItem('polka-myu'))||[]}catch(e){}
+let LIVE=false;
+function apply(ev){
+  if(!ev||!ev.u||SEEN.has(ev.u))return null;SEEN.add(ev.u);
+  if(ev.reset){S=fresh();save();return null}
+  if(!P[ev.id])return null;
+  return give(ev.id,MYU.includes(ev.u)?'me':'');
+}
+function publish(ev){fetch('https://ntfy.sh/'+TOPIC,{method:'POST',body:JSON.stringify(ev)}).catch(()=>{})}
+function emit(ev){ev.u=ev.u||Math.random().toString(36).slice(2)+Date.now().toString(36);const r=apply(ev);publish(ev);return r}
+async function connect(){
+  try{
+    const txt=await (await fetch('https://ntfy.sh/'+TOPIC+'/json?poll=1&since=all')).text();
+    const evs=txt.trim().split('\n').filter(Boolean).map(l=>{try{return JSON.parse(JSON.parse(l).message)}catch(e){return null}}).filter(Boolean);
+    S=fresh();MY=[];SEEN.clear();evs.forEach(apply);save();LIVE=true;render();
+    const es=new EventSource('https://ntfy.sh/'+TOPIC+'/sse');
+    es.onmessage=m=>{let ev;try{ev=JSON.parse(JSON.parse(m.data).message)}catch(e){return}const r=apply(ev);render();if(r&&r.completed)boom(`🎉 Набор №${r.k.no} собран!<br><span style="font-size:22px">${esc(r.k.who)}</span>`)};
+  }catch(e){LIVE=false}
+}
+window.take=id=>{const u=Math.random().toString(36).slice(2)+Date.now().toString(36);MYU.push(u);try{localStorage.setItem('polka-myu',JSON.stringify(MYU))}catch(e){}const r=emit({id,u});if(!r)return;render();if(r.completed)boom(`🎉 Набор №${r.k.no} собран!<br><span style="font-size:22px">${esc(r.k.who)}: скоро получит его. Спасибо!</span>`);else toast('Спасибо! Положите товар в короб у кассы 🧡')};
 
 function tags(){
   const ids=Object.keys(P).filter(id=>needOf(id)>0);
@@ -152,7 +173,7 @@ function box(){
   const ids=Object.keys(P).filter(id=>needOf(id)>0).sort((a,b)=>needOf(b)-needOf(a));
   const board=[[STORE.split('·')[1].trim()+' (мы)',done],...LEADERS].sort((a,b)=>b[1]-a[1]);
   const last=S.log.slice(-5).reverse();
-  return `<div class="box"><div class="top"><a class="logo noprint" href="#/" style="color:#fff">🧡 Полка добра</a><span>${STORE}</span></div>
+  return `<div class="box"><div class="top"><a class="logo noprint" href="#/" style="color:#fff">🧡 Полка добра</a><span>${LIVE?'<span class="chip">● онлайн</span> ':''}${STORE}</span></div>
   <h1>Сегодня мы собрали ${done} из ${S.kits.length} наборов</h1>
   <div class="bar"><i style="width:${got/all*100}%"></i></div><p>${got} из ${all} товаров в коробе</p>
   <div class="grid">
@@ -164,8 +185,8 @@ function box(){
   </div>
   <p class="noprint"><button class="btn" onclick="sim()">▶ Демо: покупатели идут</button> <button class="btn ghost" onclick="resetAll()">Сбросить</button></p></div>`;
 }
-window.sim=()=>{let i=0;const t=setInterval(()=>{const ids=Object.keys(P).filter(id=>needOf(id)>0);if(!ids.length||i++>40){clearInterval(t);return}const r=give(ids[Math.floor(Math.random()*ids.length)]);render();if(r&&r.completed)boom(`🎉 Набор №${r.k.no} собран!<br><span style="font-size:22px">${esc(r.k.who)}</span>`)},700)};
-window.resetAll=()=>{S=fresh();MY=[];save();render()};
+window.sim=()=>{let i=0;const t=setInterval(()=>{const ids=Object.keys(P).filter(id=>needOf(id)>0);if(!ids.length||i++>40){clearInterval(t);return}const r=emit({id:ids[Math.floor(Math.random()*ids.length)]});render();if(r&&r.completed)boom(`🎉 Набор №${r.k.no} собран!<br><span style="font-size:22px">${esc(r.k.who)}</span>`)},700)};
+window.resetAll=()=>{if(!confirm('Сбросить прогресс магазина на всех устройствах?'))return;MY=[];emit({reset:1});render()};
 
 function fund(){
   return `<div class="wrap">${header()}<div class="card"><h2>Консоль фонда: дефицит наборов</h2>
@@ -187,7 +208,7 @@ function render(){
 }
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 addEventListener('storage',e=>{if(e.key==='polka'){const prev=S.kits.filter(k=>k.done).length;try{S=JSON.parse(e.newValue)||fresh()}catch(_){S=fresh()}render();const now=S.kits.filter(k=>k.done);if(now.length>prev){const k=now.sort((a,b)=>b.done-a.done)[0];boom(`🎉 Набор №${k.no} собран!<br><span style="font-size:22px">${esc(k.who)}</span>`)}}});
-render();
+render();connect();
 </script>
 </body>
 </html>
